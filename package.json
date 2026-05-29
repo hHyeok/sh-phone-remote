@@ -1,0 +1,39 @@
+{
+  "name": "sh-phone-remote",
+  "version": "0.1.0",
+  "description": "Control your terminal / Claude Code sessions from your phone's browser. Wraps tmux + ttyd + Tailscale.",
+  "type": "module",
+  "bin": {
+    "spremote": "dist/cli.js",
+    "sh-phone-remote": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc -w",
+    "prepare": "tsc",
+    "prepublishOnly": "tsc"
+  },
+  "keywords": [
+    "tmux",
+    "ttyd",
+    "tailscale",
+    "claude-code",
+    "remote",
+    "terminal"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "commander": "^12.1.0",
+    "picocolors": "^1.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}
