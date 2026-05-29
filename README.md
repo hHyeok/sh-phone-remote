@@ -4,9 +4,10 @@ Control your terminal — and your **Claude Code** sessions — from your phone'
 browser. Works with any terminal (Warp, iTerm, Terminal.app…), not just one.
 
 Your sessions run inside a dedicated `tmux` session. `ttyd` serves it as a web
-terminal, and an **exposure backend** makes it reachable from your phone. Your
-computer and your phone attach to the **same** session, so what you see on your
-desktop is what you control on the phone.
+terminal (on a private loopback port), a small **auth proxy** puts a password
+login in front, and an **exposure backend** makes it reachable from your phone.
+Your computer and your phone attach to the **same** session, so what you see on
+your desktop is what you control on the phone.
 
 The exposure backend is pluggable — pick whichever fits:
 
@@ -17,10 +18,15 @@ The exposure backend is pluggable — pick whichever fits:
 ```
    your terminal ──attach──┐
                            ├── tmux session "main" ──► Claude Code windows
-   phone ──ttyd (web)──────┘        (dedicated socket, won't touch your tmux)
-                 ▲
+   phone ──proxy──►ttyd────┘        (dedicated socket, won't touch your tmux)
+            ▲ (password login, cookie)
         tunnel | lan   (exposure backend)
 ```
+
+The proxy uses a **cookie login** rather than HTTP Basic auth on purpose:
+mobile browsers don't send Basic-auth credentials on the WebSocket handshake,
+so ttyd's own auth fails on phones behind a tunnel. Cookies are sent on
+same-origin WebSocket upgrades, so the login works everywhere.
 
 ## Install
 
@@ -33,7 +39,7 @@ spremote up          # install deps + start, in one shot
 mode via Homebrew), generates a random login password, starts the web
 terminal, and prints the phone URL. In the default **tunnel** mode it prints a
 public `https://….trycloudflare.com` URL — open it on your phone (from
-anywhere) and log in with user `phone` and the password shown by
+anywhere); you'll get a password login page. Enter the password shown by
 `spremote start`.
 
 On the same Wi-Fi and don't want a public URL? `spremote up --lan` serves at
@@ -73,15 +79,16 @@ A persisted `config.json` lives in `~/.config/sh-phone-remote/`.
 A web terminal is full shell access to your machine, so the exposure backend
 matters:
 
-- **`tunnel`** (default) gives a **public** HTTPS URL. ttyd binds to localhost
-  and Cloudflare fronts it, so there's no open router port — but the URL is on
-  the public internet, gated only by the random basic-auth password. The
-  quick-tunnel URL is random and changes each run, but treat the password as
-  the real lock. For sensitive use, put a **named tunnel + Cloudflare Access**
-  (email/OTP login) in front — ask and we can wire that up.
+- **`tunnel`** (default) gives a **public** HTTPS URL. ttyd binds to a private
+  loopback port and the auth proxy + Cloudflare front it, so there's no open
+  router port — but the URL is on the public internet, gated by the password
+  login. The quick-tunnel URL is random and changes each run, but treat the
+  password as the real lock. For sensitive use, put a **named tunnel +
+  Cloudflare Access** (email/OTP login) in front — ask and we can wire that up.
 - **`lan`** serves at `http://<computer-ip>:<port>`; anyone on your Wi-Fi can
   reach the login page — trusted networks only.
-- Credentials live in `~/.config/sh-phone-remote/secrets.json` (chmod 600).
+- The password lives in `~/.config/sh-phone-remote/secrets.json` (chmod 600).
+  Delete it and restart to rotate.
 
 ## Local development
 
