@@ -1,0 +1,101 @@
+# sh-phone-remote
+
+Control your terminal — and your **Claude Code** sessions — from your phone's
+browser. Works with any terminal (Warp, iTerm, Terminal.app…), not just one.
+
+Your sessions run inside a dedicated `tmux` session. `ttyd` serves it as a web
+terminal, and an **exposure backend** makes it reachable from your phone. Your
+computer and your phone attach to the **same** session, so what you see on your
+desktop is what you control on the phone.
+
+The exposure backend is pluggable — pick whichever fits:
+
+- **`tunnel`** (default) — a public HTTPS URL via Cloudflare. Works from
+  anywhere (WAN), no router/port-forward, no account needed.
+- **`lan`** — plain local-network access; same Wi-Fi only.
+
+```
+   your terminal ──attach──┐
+                           ├── tmux session "main" ──► Claude Code windows
+   phone ──ttyd (web)──────┘        (dedicated socket, won't touch your tmux)
+                 ▲
+        tunnel | lan   (exposure backend)
+```
+
+## Install
+
+```bash
+pnpm add -g sh-phone-remote
+spremote up          # install deps + start, in one shot
+```
+
+`spremote up` installs what's missing (tmux, ttyd, and the backend for your
+mode via Homebrew), generates a random login password, starts the web
+terminal, and prints the phone URL. In the default **tunnel** mode it prints a
+public `https://….trycloudflare.com` URL — open it on your phone (from
+anywhere) and log in with user `phone` and the password shown by
+`spremote start`.
+
+On the same Wi-Fi and don't want a public URL? `spremote up --lan` serves at
+`http://<computer-ip>:<port>` instead.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `spremote up` | Install (if needed) + start — the one-shot |
+| `spremote start` | Start the web terminal, print the phone URL + login |
+| `spremote stop` | Stop the web terminal (tmux keeps running) |
+| `spremote status` | Show what's running, windows, and the phone URL |
+| `spremote attach` | **In your terminal:** attach to the shared session |
+| `spremote new [dir] [name]` | Open a new Claude Code window in `dir` |
+| `spremote doctor` | Check dependencies and settings |
+| `spremote kill` | Stop everything and kill the tmux server |
+
+Inside the session, normal tmux keys work: `Ctrl-b c` (new window),
+`Ctrl-b n/p` (switch), `Ctrl-b " / %` (split). Mouse/touch is on, so the phone
+can tap windows/panes and scroll.
+
+## Options
+
+Flags on `up` / `start` / `install`:
+
+- `-p, --port <port>` — web terminal port (default 7681)
+- `-m, --mode <mode>` — `tunnel` (default) | `lan`
+- `--lan` — shortcut for `--mode lan`
+- `--work-dir <dir>` — directory new windows open in
+
+Environment overrides: `SPR_PORT`, `SPR_MODE` (`tunnel`|`lan`), `SPR_WORK_DIR`.
+A persisted `config.json` lives in `~/.config/sh-phone-remote/`.
+
+## Security
+
+A web terminal is full shell access to your machine, so the exposure backend
+matters:
+
+- **`tunnel`** (default) gives a **public** HTTPS URL. ttyd binds to localhost
+  and Cloudflare fronts it, so there's no open router port — but the URL is on
+  the public internet, gated only by the random basic-auth password. The
+  quick-tunnel URL is random and changes each run, but treat the password as
+  the real lock. For sensitive use, put a **named tunnel + Cloudflare Access**
+  (email/OTP login) in front — ask and we can wire that up.
+- **`lan`** serves at `http://<computer-ip>:<port>`; anyone on your Wi-Fi can
+  reach the login page — trusted networks only.
+- Credentials live in `~/.config/sh-phone-remote/secrets.json` (chmod 600).
+
+## Local development
+
+```bash
+git clone … && cd sh-phone-remote
+pnpm install
+pnpm build
+pnpm link --global     # makes `spremote` available from your build
+```
+
+## Notes
+
+- Uses a dedicated tmux socket, so it won't interfere with any tmux you run.
+- Inside a tmux session, some terminal-native features (e.g. Warp blocks) are
+  limited because tmux owns screen rendering — that's the tradeoff for making
+  the session attachable from your phone.
+- `stop` leaves tmux running so sessions survive. `kill` tears it all down.
