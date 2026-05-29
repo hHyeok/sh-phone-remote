@@ -9,6 +9,7 @@ import {
   cmdInstall,
   cmdKill,
   cmdNew,
+  cmdProxy,
   cmdStart,
   cmdStatus,
   cmdStop,
@@ -103,5 +104,10 @@ program
 program
   .command("__attach", { hidden: true })
   .action(() => cmdAttachPhone(loadSettings()));
+
+// Hidden: the auth proxy process, spawned detached by `start`.
+program
+  .command("__proxy", { hidden: true })
+  .action(() => cmdProxy(loadSettings()));
 
 program.parseAsync(process.argv);

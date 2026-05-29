@@ -10,6 +10,13 @@ import {
 } from "./deps.js";
 import { startTtyd, stopTtyd, ttydPid } from "./ttyd.js";
 import {
+  internalPort,
+  proxyPid,
+  runProxy,
+  startProxy,
+  stopProxy,
+} from "./proxy.js";
+import {
   attachMain,
   attachPhone,
   ensureSession,
@@ -75,12 +82,21 @@ export async function cmdStart(s: Settings, cliPath: string): Promise<void> {
   log.ok(`tmux session '${s.session}' ready (socket: ${s.socket})`);
 
   const secrets = ensureSecrets();
-  const existing = ttydPid();
-  if (existing) {
-    log.ok(`ttyd already running (pid ${existing})`);
+
+  const existingTtyd = ttydPid();
+  if (existingTtyd) {
+    log.ok(`ttyd already running (pid ${existingTtyd})`);
   } else {
-    const pid = startTtyd({ settings: s, secrets, cliPath });
-    log.ok(`ttyd started (pid ${pid}) on port ${s.port} [mode: ${s.mode}]`);
+    const pid = startTtyd({ settings: s, cliPath });
+    log.ok(`ttyd started (pid ${pid}) on internal port ${internalPort(s)}`);
+  }
+
+  const existingProxy = proxyPid();
+  if (existingProxy) {
+    log.ok(`auth proxy already running (pid ${existingProxy})`);
+  } else {
+    const pid = startProxy(cliPath);
+    log.ok(`auth proxy started (pid ${pid}) on port ${s.port} [mode: ${s.mode}]`);
   }
 
   if (s.mode === "tunnel") {
@@ -98,9 +114,9 @@ export async function cmdStart(s: Settings, cliPath: string): Promise<void> {
 
   printAccess(s);
   log.plain();
-  log.bold(`Login:  user ${secrets.user}   pass ${secrets.pass}`);
+  log.bold(`Login password:  ${secrets.pass}`);
   if (s.mode === "tunnel") {
-    log.dim("This is a public URL — the random login password is your only gate.");
+    log.dim("Public URL — the password is the gate. The URL changes on restart.");
   }
   log.dim("In your terminal, attach with:  spremote attach");
   log.dim("Open a new Claude Code window:  spremote new [dir]");
@@ -110,6 +126,8 @@ export function cmdStop(s: Settings): void {
   if (stopTtyd()) log.ok("Stopped ttyd.");
   else log.dim("ttyd was not running.");
 
+  if (stopProxy()) log.ok("Stopped auth proxy.");
+
   if (s.mode === "tunnel" && stopTunnel()) log.ok("Closed Cloudflare tunnel.");
 
   log.plain();
@@ -118,12 +136,18 @@ export function cmdStop(s: Settings): void {
 }
 
 export function cmdStatus(s: Settings): void {
-  log.bold("ttyd");
-  const pid = ttydPid();
+  log.bold("services");
+  const pp = proxyPid();
   log.plain(
-    pid
-      ? `  running (pid ${pid}) on port ${s.port} [mode: ${s.mode}]`
-      : "  not running",
+    pp
+      ? `  proxy: running (pid ${pp}) on port ${s.port} [mode: ${s.mode}]`
+      : "  proxy: not running",
+  );
+  const tp = ttydPid();
+  log.plain(
+    tp
+      ? `  ttyd:  running (pid ${tp}) on internal port ${internalPort(s)}`
+      : "  ttyd:  not running",
   );
 
   log.plain();
@@ -168,6 +192,7 @@ export async function cmdUp(s: Settings, cliPath: string): Promise<void> {
 
 export function cmdKill(s: Settings): void {
   stopTtyd();
+  stopProxy();
   stopTunnel();
   killServer(s);
   log.ok("Killed tmux server and stopped everything.");
@@ -192,4 +217,9 @@ export function cmdDoctor(s: Settings): void {
 /** Hidden handler ttyd invokes per connection. */
 export function cmdAttachPhone(s: Settings): void {
   process.exit(attachPhone(s));
+}
+
+/** Hidden: run the auth proxy in the foreground (spawned detached by start). */
+export function cmdProxy(s: Settings): void {
+  runProxy(s, ensureSecrets());
 }

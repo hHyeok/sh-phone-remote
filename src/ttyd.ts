@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { bin } from "./sh.js";
 import { LOG_FILE, PID_FILE, ensureStateDir, type Settings } from "./config.js";
-import type { Secrets } from "./secrets.js";
+import { internalPort } from "./proxy.js";
 
 /** Returns the running ttyd pid, or null if not running. */
 export function ttydPid(): number | null {
@@ -19,28 +19,25 @@ export function ttydPid(): number | null {
 
 export interface StartTtydOptions {
   settings: Settings;
-  secrets: Secrets;
   /** Absolute path to this CLI's entry (dist/cli.js) for the attach command. */
   cliPath: string;
 }
 
 /**
- * Start ttyd detached, serving the phone tmux session. In tunnel mode it binds
- * to loopback only (Cloudflare fronts it); in lan mode it binds everywhere.
+ * Start ttyd detached on an internal loopback port with no auth — the proxy
+ * fronts it and handles login. (ttyd's own Basic auth breaks WebSocket auth on
+ * mobile browsers, which don't send the auth header on the WS handshake.)
  */
-export function startTtyd({ settings, secrets, cliPath }: StartTtydOptions): number {
+export function startTtyd({ settings, cliPath }: StartTtydOptions): number {
   ensureStateDir();
   const args = [
-    "--port", String(settings.port),
-    "--credential", `${secrets.user}:${secrets.pass}`,
+    "--port", String(internalPort(settings)),
+    "--interface", "lo0",
     "--writable",
     "--terminal-type", "xterm-256color",
     "-t", "fontSize=14",
     "-t", "titleFixed=Claude Code",
   ];
-  // In tunnel mode bind to loopback only; Cloudflare fronts it.
-  // Only lan mode binds to all interfaces.
-  if (settings.mode !== "lan") args.push("--interface", "lo0");
   // The command ttyd runs per connection: this CLI's hidden attach handler.
   args.push(process.execPath, cliPath, "__attach");
 
