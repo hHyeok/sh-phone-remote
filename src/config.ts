@@ -84,6 +84,10 @@ export const TUNNEL_URL_FILE = path.join(STATE_DIR, "tunnel-url.txt");
 
 export const TMUX_CONF_CONTENT = `# Mobile-friendly tmux config (loaded only on the sh-phone-remote socket).
 set -g mouse on                 # touch: scroll + tap to switch pane/window
+# No window switching from wheel/drag over the status line — far too easy
+# to trigger by accident on a phone. Use the win buttons / Ctrl-b n.
+unbind -T root WheelUpStatus
+unbind -T root WheelDownStatus
 setw -g aggressive-resize on    # size per current window, so the phone
                                 # doesn't shrink the view on your computer
 set -g history-limit 50000

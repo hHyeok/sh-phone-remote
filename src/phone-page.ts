@@ -103,7 +103,10 @@ const FALLBACK_ROW_H=${Math.round(fontSize * 1.2)}; // xterm line height ≈ 1.2
       acc+=dy;const step=rowH()*LINES_PER_WHEEL;
       while(Math.abs(acc)>=step){
         const dir=Math.sign(acc);acc-=dir*step;
-        el.dispatchEvent(new w.WheelEvent('wheel',{deltaY:dir*step,deltaMode:0,clientX:x,clientY:t.clientY,bubbles:true,cancelable:true}));
+        // Report the wheel at the screen centre, never where the finger is:
+        // a wheel over tmux's status line means "switch window".
+        const r=screen().getBoundingClientRect();
+        el.dispatchEvent(new w.WheelEvent('wheel',{deltaY:dir*step,deltaMode:0,clientX:r.left+r.width/2,clientY:r.top+r.height/2,bubbles:true,cancelable:true}));
       }
     },{capture:true,passive:false});
     const end=e=>{if(drag){e.preventDefault();e.stopPropagation();}drag=false;};
