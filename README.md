@@ -57,6 +57,7 @@ On the same Wi-Fi and don't want a public URL? `spremote up --lan` serves at
 | `spremote new [dir] [name]` | Open a new Claude Code window in `dir` |
 | `spremote claude [args…]` | Run Claude Code **here**, inside the shared session (see below) |
 | `spremote ensure` | Quiet, idempotent `start`; prints only the phone URL — for hooks |
+| `spremote reload` | Restart ttyd + proxy with current settings; tmux and tunnel URL stay |
 | `spremote doctor` | Check dependencies and settings |
 | `spremote kill` | Stop everything and kill the tmux server |
 
@@ -123,9 +124,28 @@ Flags on `up` / `start` / `install`:
 - `-m, --mode <mode>` — `tunnel` (default) | `lan`
 - `--lan` — shortcut for `--mode lan`
 - `--work-dir <dir>` — directory new windows open in
+- `--font-size <px>` — terminal font size on the phone (default 16; `spremote reload` to apply)
 
-Environment overrides: `SPR_PORT`, `SPR_MODE` (`tunnel`|`lan`), `SPR_WORK_DIR`.
+Environment overrides: `SPR_PORT`, `SPR_MODE` (`tunnel`|`lan`), `SPR_WORK_DIR`,
+`SPR_FONT_SIZE`.
 A persisted `config.json` lives in `~/.config/sh-phone-remote/`.
+
+## The phone page
+
+`/` serves the terminal in an iframe with a native input bar under it:
+
+- **Text box + Send / Type.** xterm.js (ttyd's client) doesn't handle mobile
+  IME composition — Korean/Japanese/Chinese arrive as broken-up jamo/kana.
+  The box is a plain `<textarea>`, which composes fine; the proxy injects
+  what you typed with `tmux send-keys -l` into the pane the phone is viewing.
+  *Send* adds Enter, *Type* doesn't.
+- **Key row.** Esc, Tab, arrows, Ctrl-C, Backspace, PgUp/PgDn, and
+  ◀ win / win ▶ to switch tmux windows (= Claude sessions). You can also tap
+  a window name in the tmux status bar.
+- The phone lands on the window most recently opened by `spremote claude` /
+  `spremote new`.
+
+On the desktop, the tmux status bar (right side) shows the current phone URL.
 
 ## Security
 

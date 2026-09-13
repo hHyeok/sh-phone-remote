@@ -168,6 +168,15 @@ export async function cmdEnsure(s: Settings, cliPath: string): Promise<void> {
   }
 }
 
+/** Restart ttyd + proxy (picks up new settings/code); tmux and tunnel stay. */
+export function cmdReload(s: Settings, cliPath: string): void {
+  stopTtyd();
+  stopProxy();
+  const t = startTtyd({ settings: s, cliPath });
+  const p = startProxy(cliPath);
+  log.ok(`restarted ttyd (pid ${t}) and proxy (pid ${p}); tunnel URL unchanged`);
+}
+
 export function cmdStop(s: Settings): void {
   if (stopTtyd()) log.ok("Stopped ttyd.");
   else log.dim("ttyd was not running.");
@@ -280,7 +289,9 @@ export async function cmdClaude(s: Settings, cliPath: string, args: string[]): P
     return;
   }
   rememberWindow(wid);
-  process.exit(attachToWindow(s, wid));
+  const code = attachToWindow(s, wid);
+  if (info.url) log.dim(`phone: ${info.url}   login: ${info.secrets.user} / ${info.secrets.pass}`);
+  process.exit(code);
 }
 
 export async function cmdUp(s: Settings, cliPath: string): Promise<void> {

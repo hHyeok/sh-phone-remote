@@ -18,6 +18,8 @@ export interface Settings {
   session: string;
   /** Working directory new Claude Code windows open in. */
   workDir: string;
+  /** Terminal font size on the phone (px). */
+  fontSize: number;
 }
 
 export const STATE_DIR = path.join(
@@ -38,6 +40,7 @@ export const DEFAULTS: Settings = {
   socket: "sphoneremote",
   session: "main",
   workDir: os.homedir(),
+  fontSize: 16,
 };
 
 export function ensureStateDir(): void {
@@ -67,6 +70,7 @@ export function loadSettings(overrides: Partial<Settings> = {}): Settings {
     env.mode = process.env.SPR_MODE;
   }
   if (process.env.SPR_WORK_DIR) env.workDir = process.env.SPR_WORK_DIR;
+  if (process.env.SPR_FONT_SIZE) env.fontSize = Number(process.env.SPR_FONT_SIZE);
 
   return {
     ...DEFAULTS,
@@ -75,6 +79,8 @@ export function loadSettings(overrides: Partial<Settings> = {}): Settings {
     ...pruneUndefined(overrides),
   };
 }
+
+export const TUNNEL_URL_FILE = path.join(STATE_DIR, "tunnel-url.txt");
 
 export const TMUX_CONF_CONTENT = `# Mobile-friendly tmux config (loaded only on the sh-phone-remote socket).
 set -g mouse on                 # touch: scroll + tap to switch pane/window
@@ -91,7 +97,9 @@ set -g status-interval 5
 set -g status-style "bg=colour236,fg=colour250"
 set -g status-left "#[bold] #S "
 set -g status-left-length 20
-set -g status-right " %m/%d %H:%M "
+# Desktop clients see the phone URL in the status bar (the phone itself doesn't).
+set -g status-right "#{?#{==:#{client_session},phone},, #(cat ${TUNNEL_URL_FILE} 2>/dev/null) } %H:%M "
+set -g status-right-length 80
 set -g window-status-current-style "bg=colour33,fg=white,bold"
 set -g window-status-format " #I:#W "
 set -g window-status-current-format " #I:#W "

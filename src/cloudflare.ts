@@ -2,11 +2,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { bin, which } from "./sh.js";
-import { STATE_DIR, ensureStateDir } from "./config.js";
+import { STATE_DIR, TUNNEL_URL_FILE, ensureStateDir } from "./config.js";
 
 const PID_FILE = path.join(STATE_DIR, "cloudflared.pid");
 const LOG_FILE = path.join(STATE_DIR, "cloudflared.log");
-const URL_FILE = path.join(STATE_DIR, "tunnel-url.txt");
+const URL_FILE = TUNNEL_URL_FILE;
 const URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
 
 export function cloudflaredAvailable(): boolean {

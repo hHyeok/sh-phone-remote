@@ -12,6 +12,7 @@ import {
   cmdKill,
   cmdNew,
   cmdProxy,
+  cmdReload,
   cmdStart,
   cmdStatus,
   cmdStop,
@@ -25,6 +26,7 @@ interface CommonOpts {
   mode?: string;
   lan?: boolean;
   workDir?: string;
+  fontSize?: string;
 }
 
 const MODES: Mode[] = ["tunnel", "lan"];
@@ -37,6 +39,7 @@ function settingsFrom(opts: CommonOpts): Settings {
   }
   if (opts.lan) overrides.mode = "lan";
   if (opts.workDir) overrides.workDir = opts.workDir;
+  if (opts.fontSize) overrides.fontSize = Number(opts.fontSize);
   return loadSettings(overrides);
 }
 
@@ -54,7 +57,8 @@ function withCommonOpts(cmd: Command): Command {
     .option("-p, --port <port>", "web terminal port")
     .option("-m, --mode <mode>", "tunnel | lan")
     .option("--lan", "shortcut for --mode lan")
-    .option("--work-dir <dir>", "directory new windows open in");
+    .option("--work-dir <dir>", "directory new windows open in")
+    .option("--font-size <px>", "terminal font size on the phone (default 16)");
 }
 
 withCommonOpts(program.command("up"))
@@ -73,6 +77,10 @@ program
   .command("ensure")
   .description("quiet idempotent start; prints the phone URL (for hooks)")
   .action(() => cmdEnsure(loadSettings(), CLI_PATH));
+
+withCommonOpts(program.command("reload"))
+  .description("restart ttyd + proxy with current settings; tunnel URL stays")
+  .action((opts: CommonOpts) => cmdReload(settingsFrom(opts), CLI_PATH));
 
 program
   .command("stop")

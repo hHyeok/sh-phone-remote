@@ -35,7 +35,7 @@ export function startTtyd({ settings, cliPath }: StartTtydOptions): number {
     "--interface", "lo0",
     "--writable",
     "--terminal-type", "xterm-256color",
-    "-t", "fontSize=14",
+    "-t", `fontSize=${settings.fontSize}`,
     "-t", "titleFixed=Claude Code",
   ];
   // The command ttyd runs per connection: this CLI's hidden attach handler.

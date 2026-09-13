@@ -1,11 +1,13 @@
 import http from "node:http";
 import net from "node:net";
 import crypto from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { STATE_DIR, ensureStateDir, type Settings } from "./config.js";
 import type { Secrets } from "./secrets.js";
+import { phonePage } from "./phone-page.js";
+import { bin } from "./sh.js";
 
 const PID_FILE = path.join(STATE_DIR, "proxy.pid");
 const LOG_FILE = path.join(STATE_DIR, "proxy.log");
@@ -23,6 +25,30 @@ function sessionToken(pass: string): string {
 function isAuthed(req: http.IncomingMessage, token: string): boolean {
   const cookie = req.headers.cookie || "";
   return cookie.split(/;\s*/).some((p) => p === `${COOKIE}=${token}`);
+}
+
+const ALLOWED_KEYS = new Set([
+  "Escape", "Tab", "Enter", "Up", "Down", "Left", "Right", "BSpace",
+  "PageUp", "PageDown", "Home", "End", "C-c", "C-d", "C-z", "C-l", "C-u",
+]);
+
+/** Inject input into the pane the phone is looking at (or main's). */
+function injectInput(settings: Settings, body: {
+  text?: string; enter?: boolean; key?: string; window?: string;
+}): boolean {
+  const tmux = (...args: string[]) =>
+    spawnSync(bin("tmux"), ["-L", settings.socket, ...args], { stdio: "ignore" }).status === 0;
+  const target = tmux("has-session", "-t", "phone") ? "phone" : settings.session;
+
+  if (body.window === "next") return tmux("next-window", "-t", target);
+  if (body.window === "prev") return tmux("previous-window", "-t", target);
+  if (body.key !== undefined) {
+    return ALLOWED_KEYS.has(body.key) && tmux("send-keys", "-t", target, body.key);
+  }
+  let ok = true;
+  if (body.text) ok = tmux("send-keys", "-t", target, "-l", "--", body.text);
+  if (ok && body.enter) ok = tmux("send-keys", "-t", target, "Enter");
+  return ok;
 }
 
 function loginPage(error = false): string {
@@ -75,6 +101,37 @@ export function runProxy(settings: Settings, secrets: Secrets): void {
     if (!isAuthed(req, token)) {
       res.writeHead(200, { "Content-Type": "text/html" });
       res.end(loginPage());
+      return;
+    }
+
+    // The phone shell page. ttyd itself is loaded in its iframe via "/?term=1".
+    if (req.method === "GET" && (req.url === "/" || req.url === "/index.html")) {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(phonePage());
+      return;
+    }
+
+    if (req.method === "POST" && req.url === "/__type") {
+      if (req.headers["x-spr"] !== "1") {
+        res.writeHead(403);
+        res.end();
+        return;
+      }
+      let body = "";
+      req.on("data", (d) => {
+        body += d;
+        if (body.length > 65536) req.destroy();
+      });
+      req.on("end", () => {
+        let ok = false;
+        try {
+          ok = injectInput(settings, JSON.parse(body));
+        } catch {
+          /* bad json */
+        }
+        res.writeHead(ok ? 204 : 400);
+        res.end();
+      });
       return;
     }
 
