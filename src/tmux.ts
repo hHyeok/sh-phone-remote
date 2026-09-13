@@ -55,6 +55,16 @@ export function listWindows(s: Settings): WindowInfo[] {
   });
 }
 
+/** Publish the phone URL to the status bar of desktop clients. */
+export function setStatusUrl(s: Settings, url: string | null): void {
+  if (!hasSession(s, s.session)) return;
+  spawnSync(
+    bin("tmux"),
+    tmuxArgs(s, ["set-option", "-g", "@spr_url", url ? ` phone: ${url} ` : ""]),
+    { stdio: "ignore" },
+  );
+}
+
 /** Remember the window a Claude session was last opened in (for the phone). */
 export function rememberWindow(windowId: string): void {
   ensureStateDir();

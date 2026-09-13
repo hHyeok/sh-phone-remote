@@ -98,8 +98,9 @@ set -g status-style "bg=colour236,fg=colour250"
 set -g status-left "#[bold] #S "
 set -g status-left-length 20
 # Desktop clients see the phone URL in the status bar (the phone itself doesn't).
-set -g status-right "#{?#{==:#{client_session},phone},, #(cat ${TUNNEL_URL_FILE} 2>/dev/null) } %H:%M "
-set -g status-right-length 80
+# @spr_url is set by 'spremote start/ensure/claude' once the tunnel URL is known.
+set -g status-right "#{?#{==:#{client_session},phone},,#{@spr_url} }%H:%M "
+set -g status-right-length 90
 set -g window-status-current-style "bg=colour33,fg=white,bold"
 set -g window-status-format " #I:#W "
 set -g window-status-current-format " #I:#W "

@@ -34,7 +34,7 @@ const ALLOWED_KEYS = new Set([
 
 /** Inject input into the pane the phone is looking at (or main's). */
 function injectInput(settings: Settings, body: {
-  text?: string; enter?: boolean; key?: string; window?: string;
+  text?: string; enter?: boolean; key?: string; window?: string; scroll?: string;
 }): boolean {
   const tmux = (...args: string[]) =>
     spawnSync(bin("tmux"), ["-L", settings.socket, ...args], { stdio: "ignore" }).status === 0;
@@ -42,6 +42,20 @@ function injectInput(settings: Settings, body: {
 
   if (body.window === "next") return tmux("next-window", "-t", target);
   if (body.window === "prev") return tmux("previous-window", "-t", target);
+  // Scrollback: tmux copy-mode. -e leaves copy-mode again once scrolled back
+  // to the bottom, so "down" past the end returns to the live view.
+  if (body.scroll === "up") {
+    tmux("copy-mode", "-e", "-t", target);
+    return tmux("send-keys", "-X", "-t", target, "halfpage-up");
+  }
+  if (body.scroll === "down") {
+    tmux("send-keys", "-X", "-t", target, "halfpage-down"); // no-op if not in copy-mode
+    return true;
+  }
+  if (body.scroll === "bottom") {
+    tmux("send-keys", "-X", "-t", target, "cancel");
+    return true;
+  }
   if (body.key !== undefined) {
     return ALLOWED_KEYS.has(body.key) && tmux("send-keys", "-t", target, body.key);
   }

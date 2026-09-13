@@ -30,6 +30,9 @@ textarea{flex:1;resize:none;font-size:16px;line-height:1.3;padding:10px 12px;bor
 <iframe id=t src="/?term=1" allow="clipboard-read; clipboard-write"></iframe>
 <div class=bar>
 <div class=keys>
+<button data-s="up">▲ Scroll</button>
+<button data-s="down">▼ Scroll</button>
+<button data-s="bottom">⤓ Live</button>
 <button data-k="Escape">Esc</button>
 <button data-k="Tab">Tab</button>
 <button data-k="Up">↑</button>
@@ -40,8 +43,6 @@ textarea{flex:1;resize:none;font-size:16px;line-height:1.3;padding:10px 12px;bor
 <button data-k="BSpace">⌫</button>
 <button data-w="prev">◀ win</button>
 <button data-w="next">win ▶</button>
-<button data-k="PageUp">PgUp</button>
-<button data-k="PageDown">PgDn</button>
 </div>
 <div class=row>
 <textarea id=in rows=1 placeholder="Type here (IME-safe), then Send" autocapitalize=off autocorrect=off spellcheck=false></textarea>
@@ -56,7 +57,7 @@ document.getElementById('send').onclick=()=>sendText(true);
 document.getElementById('type').onclick=()=>sendText(false);
 ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,96)+'px';});
 for(const b of document.querySelectorAll('.keys button')){
-  b.addEventListener('click',e=>{e.preventDefault();if(b.dataset.k)post({key:b.dataset.k});else post({window:b.dataset.w});});
+  b.addEventListener('click',e=>{e.preventDefault();const d=b.dataset;post(d.k?{key:d.k}:d.s?{scroll:d.s}:{window:d.w});});
   b.addEventListener('mousedown',e=>e.preventDefault());
 }
 </script></body></html>`;

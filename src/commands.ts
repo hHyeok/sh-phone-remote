@@ -26,6 +26,7 @@ import {
   listWindows,
   newWindow,
   rememberWindow,
+  setStatusUrl,
 } from "./tmux.js";
 import {
   cloudflaredAvailable,
@@ -134,6 +135,7 @@ export async function ensureRunning(
     }
   }
 
+  setStatusUrl(s, url);
   return { secrets, url };
 }
 
