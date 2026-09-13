@@ -25,7 +25,8 @@ iframe{flex:1;border:0;width:100%;min-height:0;background:#000}
 textarea{flex:1;resize:none;font-size:16px;line-height:1.3;padding:10px 12px;border-radius:10px;border:1px solid #333;background:#1e1e1e;color:#eee;max-height:6em;font-family:inherit}
 .row button{flex:none;padding:10px 14px;font-size:15px;border-radius:10px;border:0;color:#fff;font-weight:600}
 #send{background:#3b82f6}
-#type{background:#333}
+#type,#undo{background:#333}
+#send.err{background:#dc2626}
 </style></head><body>
 <iframe id=t src="/?term=1" allow="clipboard-read; clipboard-write"></iframe>
 <div class=bar>
@@ -47,15 +48,27 @@ textarea{flex:1;resize:none;font-size:16px;line-height:1.3;padding:10px 12px;bor
 </div>
 <div class=row>
 <textarea id=in rows=1 placeholder="Type here (IME-safe), then Send" autocapitalize=off autocorrect=off spellcheck=false></textarea>
+<button id=undo title="put the last sent text back">↺</button>
 <button id=type title="type without Enter">Type</button>
 <button id=send>Send ↵</button>
 </div></div>
 <script>
 const ta=document.getElementById('in');
-const post=b=>fetch('/__type',{method:'POST',headers:{'Content-Type':'application/json','X-SPR':'1'},body:JSON.stringify(b)}).catch(()=>{});
-const sendText=enter=>{const text=ta.value;if(!text&&!enter)return;post({text,enter});ta.value='';ta.style.height='auto';ta.focus();};
-document.getElementById('send').onclick=()=>sendText(true);
+const sendBtn=document.getElementById('send');
+const post=b=>fetch('/__type',{method:'POST',headers:{'Content-Type':'application/json','X-SPR':'1'},body:JSON.stringify(b)}).then(r=>r.ok).catch(()=>false);
+let last='';
+const restore=t=>{ta.value=t;ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,96)+'px';ta.focus();};
+const sendText=async enter=>{
+  const text=ta.value;if(!text&&!enter)return;
+  if(text){last=text;try{localStorage.setItem('spr-last',text)}catch(e){}}
+  ta.value='';ta.style.height='auto';ta.focus();
+  const ok=await post({text,enter});
+  if(!ok){restore(text);sendBtn.classList.add('err');setTimeout(()=>sendBtn.classList.remove('err'),1500);}
+};
+try{last=localStorage.getItem('spr-last')||''}catch(e){}
+sendBtn.onclick=()=>sendText(true);
 document.getElementById('type').onclick=()=>sendText(false);
+document.getElementById('undo').onclick=()=>{if(last)restore(last);};
 ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,96)+'px';});
 // Touch-drag scrolling. xterm.js ignores touch in tmux's alt screen, but it
 // does turn *wheel* events into mouse-wheel reports that tmux scrolls on
@@ -72,9 +85,16 @@ const FALLBACK_ROW_H=${Math.round(fontSize * 1.2)}; // xterm line height ≈ 1.2
     const el=d&&d.querySelector('.xterm');
     if(!w||!el){setTimeout(hook,300);return;}
     let y0=0,acc=0,drag=false,x=0,y=0;
+    // The tmux status line is the terminal's bottom row. Taps there switch
+    // windows, which is far too easy to do by accident while scrolling —
+    // swallow everything in that row (the ◀ win / win ▶ buttons remain).
+    const screen=()=>d.querySelector('.xterm-screen')||el;
+    const inStatus=cy=>{const r=screen().getBoundingClientRect();const rh=rowH();const rows=Math.max(1,Math.round(r.height/rh));return cy>r.bottom-(r.height/rows)-2;};
+    const block=e=>{const p=e.touches&&e.touches[0]||e;if(inStatus(p.clientY)){e.preventDefault();e.stopPropagation();}};
+    for(const ev of ['mousedown','mouseup','click','contextmenu'])d.addEventListener(ev,block,{capture:true});
     // Cell height: xterm's hidden measure element (works for canvas/webgl renderers too).
     const rowH=()=>{const r=d.querySelector('.xterm-char-measure-element')||d.querySelector('.xterm-rows > div');const h=r&&r.getBoundingClientRect().height;return h>4?h:FALLBACK_ROW_H;};
-    d.addEventListener('touchstart',e=>{if(e.touches.length!==1)return;y0=e.touches[0].clientY;x=e.touches[0].clientX;y=y0;acc=0;drag=false;},{capture:true,passive:true});
+    d.addEventListener('touchstart',e=>{if(e.touches.length!==1)return;const t=e.touches[0];y0=t.clientY;x=t.clientX;y=y0;acc=0;drag=false;if(inStatus(t.clientY)){e.preventDefault();e.stopPropagation();drag=true;}},{capture:true,passive:false});
     d.addEventListener('touchmove',e=>{
       if(e.touches.length!==1)return;
       const t=e.touches[0];const dy=y-t.clientY;y=t.clientY;

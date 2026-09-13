@@ -32,10 +32,12 @@ const ALLOWED_KEYS = new Set([
   "PageUp", "PageDown", "Home", "End", "C-c", "C-d", "C-z", "C-l", "C-u",
 ]);
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /** Inject input into the pane the phone is looking at (or main's). */
-function injectInput(settings: Settings, body: {
+async function injectInput(settings: Settings, body: {
   text?: string; enter?: boolean; key?: string; window?: string; scroll?: string;
-}): boolean {
+}): Promise<boolean> {
   const tmux = (...args: string[]) =>
     spawnSync(bin("tmux"), ["-L", settings.socket, ...args], { stdio: "ignore" }).status === 0;
   const target = tmux("has-session", "-t", "phone") ? "phone" : settings.session;
@@ -61,6 +63,9 @@ function injectInput(settings: Settings, body: {
   }
   let ok = true;
   if (body.text) ok = tmux("send-keys", "-t", target, "-l", "--", body.text);
+  // A short gap so text and Enter don't land in one read: TUIs (Claude Code
+  // included) treat a chunk containing a newline as a paste, not a submit.
+  if (ok && body.text && body.enter) await sleep(80);
   if (ok && body.enter) ok = tmux("send-keys", "-t", target, "Enter");
   return ok;
 }
@@ -136,10 +141,10 @@ export function runProxy(settings: Settings, secrets: Secrets): void {
         body += d;
         if (body.length > 65536) req.destroy();
       });
-      req.on("end", () => {
+      req.on("end", async () => {
         let ok = false;
         try {
-          ok = injectInput(settings, JSON.parse(body));
+          ok = await injectInput(settings, JSON.parse(body));
         } catch {
           /* bad json */
         }
