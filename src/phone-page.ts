@@ -8,7 +8,7 @@
  * pane with `tmux send-keys -l`. The key row covers what a phone keyboard
  * lacks (Esc, Tab, arrows, Ctrl-C) and tmux window switching.
  */
-export function phonePage(): string {
+export function phonePage(fontSize: number): string {
   return `<!doctype html><html><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>sh-phone-remote</title><style>
@@ -56,6 +56,41 @@ const sendText=enter=>{const text=ta.value;if(!text&&!enter)return;post({text,en
 document.getElementById('send').onclick=()=>sendText(true);
 document.getElementById('type').onclick=()=>sendText(false);
 ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,96)+'px';});
+// Touch-drag scrolling. xterm.js ignores touch in tmux's alt screen, but it
+// does turn *wheel* events into mouse-wheel reports that tmux scrolls on
+// (same path as a desktop mouse wheel). The iframe is same-origin, so we
+// listen for touches inside it and synthesize wheel events at the touch
+// point. Taps still go through (focus, status-bar window taps); only a
+// drag is swallowed, so the phone keyboard doesn't pop up mid-scroll.
+const LINES_PER_WHEEL=5; // tmux default: WheelUpPane scrolls 5 lines
+const FALLBACK_ROW_H=${Math.round(fontSize * 1.2)}; // xterm line height ≈ 1.2 × font size
+(function touchScroll(){
+  const f=document.getElementById('t');
+  const hook=()=>{
+    const w=f.contentWindow,d=f.contentDocument;
+    const el=d&&d.querySelector('.xterm');
+    if(!w||!el){setTimeout(hook,300);return;}
+    let y0=0,acc=0,drag=false,x=0,y=0;
+    // Cell height: xterm's hidden measure element (works for canvas/webgl renderers too).
+    const rowH=()=>{const r=d.querySelector('.xterm-char-measure-element')||d.querySelector('.xterm-rows > div');const h=r&&r.getBoundingClientRect().height;return h>4?h:FALLBACK_ROW_H;};
+    d.addEventListener('touchstart',e=>{if(e.touches.length!==1)return;y0=e.touches[0].clientY;x=e.touches[0].clientX;y=y0;acc=0;drag=false;},{capture:true,passive:true});
+    d.addEventListener('touchmove',e=>{
+      if(e.touches.length!==1)return;
+      const t=e.touches[0];const dy=y-t.clientY;y=t.clientY;
+      if(!drag&&Math.abs(t.clientY-y0)<8)return;
+      drag=true;e.preventDefault();e.stopPropagation();
+      acc+=dy;const step=rowH()*LINES_PER_WHEEL;
+      while(Math.abs(acc)>=step){
+        const dir=Math.sign(acc);acc-=dir*step;
+        el.dispatchEvent(new w.WheelEvent('wheel',{deltaY:dir*step,deltaMode:0,clientX:x,clientY:t.clientY,bubbles:true,cancelable:true}));
+      }
+    },{capture:true,passive:false});
+    const end=e=>{if(drag){e.preventDefault();e.stopPropagation();}drag=false;};
+    d.addEventListener('touchend',end,{capture:true,passive:false});
+    d.addEventListener('touchcancel',end,{capture:true,passive:false});
+  };
+  f.addEventListener('load',hook);if(f.contentDocument&&f.contentDocument.readyState==='complete')hook();
+})();
 for(const b of document.querySelectorAll('.keys button')){
   b.addEventListener('click',e=>{e.preventDefault();const d=b.dataset;post(d.k?{key:d.k}:d.s?{scroll:d.s}:{window:d.w});});
   b.addEventListener('mousedown',e=>e.preventDefault());

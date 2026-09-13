@@ -139,7 +139,12 @@ A persisted `config.json` lives in `~/.config/sh-phone-remote/`.
   The box is a plain `<textarea>`, which composes fine; the proxy injects
   what you typed with `tmux send-keys -l` into the pane the phone is viewing.
   *Send* adds Enter, *Type* doesn't.
-- **Key row.** Esc, Tab, arrows, Ctrl-C, Backspace, PgUp/PgDn, and
+- **Touch-drag scrolling.** xterm.js ignores touch in tmux's alternate
+  screen, so the page listens for drags inside the (same-origin) iframe and
+  feeds them to xterm.js as wheel events — the same path a desktop mouse
+  wheel takes, which tmux turns into copy-mode scrolling. Taps pass through.
+- **Key row.** ▲/▼ Scroll and Live (copy-mode by button), Esc, Tab, arrows,
+  Ctrl-C, Backspace, and
   ◀ win / win ▶ to switch tmux windows (= Claude sessions). You can also tap
   a window name in the tmux status bar.
 - The phone lands on the window most recently opened by `spremote claude` /
