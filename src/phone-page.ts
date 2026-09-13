@@ -33,6 +33,7 @@ textarea{flex:1;resize:none;font-size:16px;line-height:1.3;padding:10px 12px;bor
 <button data-s="up">▲ Scroll</button>
 <button data-s="down">▼ Scroll</button>
 <button data-s="bottom">⤓ Live</button>
+<button data-k="Enter">Enter</button>
 <button data-k="Escape">Esc</button>
 <button data-k="Tab">Tab</button>
 <button data-k="Up">↑</button>
