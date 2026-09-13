@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { bin, capture, cleanEnv } from "./sh.js";
-import { TMUX_CONF, writeTmuxConf, type Settings } from "./config.js";
+import fs from "node:fs";
+import { LAST_WINDOW_FILE, TMUX_CONF, ensureStateDir, writeTmuxConf, type Settings } from "./config.js";
 
 function tmuxArgs(s: Settings, args: string[]): string[] {
   return ["-L", s.socket, ...args];
@@ -36,6 +37,7 @@ export function ensureSession(s: Settings): void {
 }
 
 export interface WindowInfo {
+  id: string;
   index: string;
   name: string;
   active: boolean;
@@ -44,13 +46,33 @@ export interface WindowInfo {
 export function listWindows(s: Settings): WindowInfo[] {
   const r = capture(
     bin("tmux"),
-    tmuxArgs(s, ["list-windows", "-t", s.session, "-F", "#{window_index}\t#{window_name}\t#{window_active}"]),
+    tmuxArgs(s, ["list-windows", "-t", s.session, "-F", "#{window_id}\t#{window_index}\t#{window_name}\t#{window_active}"]),
   );
   if (r.code !== 0 || !r.out) return [];
   return r.out.split("\n").map((line) => {
-    const [index, name, active] = line.split("\t");
-    return { index, name, active: active === "1" };
+    const [id, index, name, active] = line.split("\t");
+    return { id, index, name, active: active === "1" };
   });
+}
+
+/** Remember the window a Claude session was last opened in (for the phone). */
+export function rememberWindow(windowId: string): void {
+  ensureStateDir();
+  fs.writeFileSync(LAST_WINDOW_FILE, windowId);
+}
+
+/**
+ * The window the phone should land on: the most recently opened Claude
+ * window if it still exists, else the last window in the session.
+ */
+export function phoneTargetWindow(s: Settings): string | null {
+  const windows = listWindows(s);
+  if (windows.length === 0) return null;
+  if (fs.existsSync(LAST_WINDOW_FILE)) {
+    const last = fs.readFileSync(LAST_WINDOW_FILE, "utf8").trim();
+    if (windows.some((w) => w.id === last)) return last;
+  }
+  return windows[windows.length - 1].id;
 }
 
 /** Open a window in the shared session. Returns its tmux window id (e.g. "@3"). */
@@ -111,9 +133,13 @@ export function attachToWindow(s: Settings, windowId: string): number {
  */
 export function attachPhone(s: Settings): number {
   ensureSession(s);
+  const target = phoneTargetWindow(s);
+  const jump = target ? [";", "select-window", "-t", `phone:${target}`] : [];
+  // Existing phone session: point it at the target first, then attach.
+  // Fresh one: create+attach, then select (the session doesn't exist before).
   const args = hasSession(s, "phone")
-    ? ["attach", "-t", "phone"]
-    : ["new-session", "-s", "phone", "-t", s.session];
+    ? [...(target ? ["select-window", "-t", `phone:${target}`, ";"] : []), "attach", "-t", "phone"]
+    : ["new-session", "-s", "phone", "-t", s.session, ...jump];
   return (
     spawnSync(bin("tmux"), tmuxArgs(s, args), { stdio: "inherit" }).status ?? 1
   );

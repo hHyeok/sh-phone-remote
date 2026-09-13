@@ -25,6 +25,7 @@ import {
   killServer,
   listWindows,
   newWindow,
+  rememberWindow,
 } from "./tmux.js";
 import {
   cloudflaredAvailable,
@@ -224,7 +225,8 @@ export function cmdAttach(s: Settings): void {
 export function cmdNew(s: Settings, dir: string, name?: string): void {
   const abs = bashCapture(`cd ${JSON.stringify(dir)} && pwd`).out || dir;
   const windowName = name || abs.split("/").filter(Boolean).pop() || "claude";
-  newWindow(s, abs, windowName, claudeCommand([]));
+  const wid = newWindow(s, abs, windowName, claudeCommand([]));
+  if (wid) rememberWindow(wid);
   log.ok(`Opened Claude Code window '${windowName}' in ${abs}`);
   log.dim("It shows up on your phone and in 'spremote attach' automatically.");
 }
@@ -277,6 +279,7 @@ export async function cmdClaude(s: Settings, cliPath: string, args: string[]): P
     process.exitCode = 1;
     return;
   }
+  rememberWindow(wid);
   process.exit(attachToWindow(s, wid));
 }
 

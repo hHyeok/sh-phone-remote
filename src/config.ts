@@ -29,6 +29,8 @@ export const CONFIG_FILE = path.join(STATE_DIR, "config.json");
 export const TMUX_CONF = path.join(STATE_DIR, "tmux.conf");
 export const PID_FILE = path.join(STATE_DIR, "ttyd.pid");
 export const LOG_FILE = path.join(STATE_DIR, "ttyd.log");
+/** Window id of the most recently opened Claude window (phone lands here). */
+export const LAST_WINDOW_FILE = path.join(STATE_DIR, "last-window");
 
 export const DEFAULTS: Settings = {
   port: 7681,
