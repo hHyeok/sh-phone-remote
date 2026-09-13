@@ -1,7 +1,7 @@
 import { log } from "./log.js";
-import { bashCapture, which } from "./sh.js";
+import { bashCapture, findClaude, run, which } from "./sh.js";
 import { ensureStateDir, writeTmuxConf, type Settings } from "./config.js";
-import { ensureSecrets } from "./secrets.js";
+import { ensureSecrets, type Secrets } from "./secrets.js";
 import {
   ensureCloudflared,
   ensureCoreTools,
@@ -19,6 +19,7 @@ import {
 import {
   attachMain,
   attachPhone,
+  attachToWindow,
   ensureSession,
   hasSession,
   killServer,
@@ -71,55 +72,99 @@ export function cmdInstall(s: Settings): void {
   log.ok("Install complete.  Next:  spremote start   (or spremote up)");
 }
 
-export async function cmdStart(s: Settings, cliPath: string): Promise<void> {
+export interface RunningInfo {
+  secrets: Secrets;
+  /** Phone URL (tunnel URL, or the LAN address). Null if the tunnel isn't ready. */
+  url: string | null;
+}
+
+/**
+ * Make sure everything is up: tmux session, ttyd, auth proxy, tunnel.
+ * Idempotent — anything already running is left alone, so it's safe to call
+ * from every terminal / every Claude Code session start.
+ */
+export async function ensureRunning(
+  s: Settings,
+  cliPath: string,
+  opts: { quiet?: boolean; tunnelTimeoutMs?: number } = {},
+): Promise<RunningInfo | null> {
+  const say = opts.quiet ? () => {} : log.ok;
+
   if (!which("tmux") || !which("ttyd")) {
     log.err("tmux/ttyd not found. Run:  spremote install");
     process.exitCode = 1;
-    return;
+    return null;
   }
 
   ensureSession(s);
-  log.ok(`tmux session '${s.session}' ready (socket: ${s.socket})`);
+  say(`tmux session '${s.session}' ready (socket: ${s.socket})`);
 
   const secrets = ensureSecrets();
 
   const existingTtyd = ttydPid();
   if (existingTtyd) {
-    log.ok(`ttyd already running (pid ${existingTtyd})`);
+    say(`ttyd already running (pid ${existingTtyd})`);
   } else {
     const pid = startTtyd({ settings: s, cliPath });
-    log.ok(`ttyd started (pid ${pid}) on internal port ${internalPort(s)}`);
+    say(`ttyd started (pid ${pid}) on internal port ${internalPort(s)}`);
   }
 
   const existingProxy = proxyPid();
   if (existingProxy) {
-    log.ok(`auth proxy already running (pid ${existingProxy})`);
+    say(`auth proxy already running (pid ${existingProxy})`);
   } else {
     const pid = startProxy(cliPath);
-    log.ok(`auth proxy started (pid ${pid}) on port ${s.port} [mode: ${s.mode}]`);
+    say(`auth proxy started (pid ${pid}) on port ${s.port} [mode: ${s.mode}]`);
   }
 
+  let url: string | null = `http://${localIp()}:${s.port}`;
   if (s.mode === "tunnel") {
     if (!cloudflaredAvailable()) {
       log.err("cloudflared not found. Run 'spremote install' or use --lan.");
       process.exitCode = 1;
-      return;
+      return null;
     }
     if (!tunnelPid()) {
       startTunnel(s.port);
-      log.step("Opening Cloudflare tunnel…");
-      await waitForTunnelUrl();
+      if (!opts.quiet) log.step("Opening Cloudflare tunnel…");
+      url = await waitForTunnelUrl(opts.tunnelTimeoutMs);
+    } else {
+      url = readTunnelUrl();
     }
   }
 
+  return { secrets, url };
+}
+
+export async function cmdStart(s: Settings, cliPath: string): Promise<void> {
+  const info = await ensureRunning(s, cliPath);
+  if (!info) return;
+
   printAccess(s);
   log.plain();
-  log.bold(`Login password:  ${secrets.pass}`);
+  log.bold(`Login password:  ${info.secrets.pass}`);
   if (s.mode === "tunnel") {
     log.dim("Public URL — the password is the gate. The URL changes on restart.");
   }
   log.dim("In your terminal, attach with:  spremote attach");
   log.dim("Open a new Claude Code window:  spremote new [dir]");
+}
+
+/**
+ * Quiet, idempotent start for hooks: prints just the phone URL (and login)
+ * on one line. Meant for Claude Code's SessionStart hook, whose stdout lands
+ * in the session context.
+ */
+export async function cmdEnsure(s: Settings, cliPath: string): Promise<void> {
+  const info = await ensureRunning(s, cliPath, { quiet: true });
+  if (!info) return;
+  if (info.url) {
+    log.plain(
+      `sh-phone-remote: phone URL ${info.url}  (login ${info.secrets.user} / ${info.secrets.pass})`,
+    );
+  } else {
+    log.plain("sh-phone-remote: tunnel starting — URL not ready yet, run 'spremote status'.");
+  }
 }
 
 export function cmdStop(s: Settings): void {
@@ -179,9 +224,60 @@ export function cmdAttach(s: Settings): void {
 export function cmdNew(s: Settings, dir: string, name?: string): void {
   const abs = bashCapture(`cd ${JSON.stringify(dir)} && pwd`).out || dir;
   const windowName = name || abs.split("/").filter(Boolean).pop() || "claude";
-  newWindow(s, abs, windowName, "claude; exec $SHELL");
+  newWindow(s, abs, windowName, claudeCommand([]));
   log.ok(`Opened Claude Code window '${windowName}' in ${abs}`);
   log.dim("It shows up on your phone and in 'spremote attach' automatically.");
+}
+
+function shQuote(a: string): string {
+  return `'${a.replace(/'/g, `'\\''`)}'`;
+}
+
+/** Shell line a window runs: claude (absolute path), then drop to a shell. */
+function claudeCommand(args: string[]): string {
+  const claude = findClaude();
+  if (!claude) {
+    log.err("claude not found. Install Claude Code first.");
+    process.exit(1);
+  }
+  return [claude, ...args].map(shQuote).join(" ") + "; exec $SHELL";
+}
+
+/**
+ * `spremote claude [claude args…]` — run Claude Code in the current directory
+ * *inside* the phone-visible session: ensure everything is up, open a window
+ * here, and attach this terminal to it. Inside tmux already, just run claude.
+ */
+export async function cmdClaude(s: Settings, cliPath: string, args: string[]): Promise<void> {
+  const cwd = process.cwd();
+
+  if (process.env.TMUX) {
+    // Already in a tmux window (ours or not): don't nest, run in place.
+    const claude = findClaude();
+    if (!claude) {
+      log.err("claude not found. Install Claude Code first.");
+      process.exitCode = 1;
+      return;
+    }
+    process.exit(run(claude, args, { cwd }));
+  }
+
+  const info = await ensureRunning(s, cliPath, { quiet: true });
+  if (!info) return;
+  if (info.url) {
+    log.dim(`phone: ${info.url}   login: ${info.secrets.user} / ${info.secrets.pass}`);
+  } else {
+    log.dim("phone: tunnel still starting — check 'spremote status'");
+  }
+
+  const name = cwd.split("/").filter(Boolean).pop() || "claude";
+  const wid = newWindow(s, cwd, name, claudeCommand(args));
+  if (!wid) {
+    log.err("failed to open a tmux window");
+    process.exitCode = 1;
+    return;
+  }
+  process.exit(attachToWindow(s, wid));
 }
 
 export async function cmdUp(s: Settings, cliPath: string): Promise<void> {

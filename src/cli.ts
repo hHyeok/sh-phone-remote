@@ -5,7 +5,9 @@ import { loadSettings, type Mode, type Settings } from "./config.js";
 import {
   cmdAttach,
   cmdAttachPhone,
+  cmdClaude,
   cmdDoctor,
+  cmdEnsure,
   cmdInstall,
   cmdKill,
   cmdNew,
@@ -68,6 +70,11 @@ withCommonOpts(program.command("start"))
   .action((opts: CommonOpts) => cmdStart(settingsFrom(opts), CLI_PATH));
 
 program
+  .command("ensure")
+  .description("quiet idempotent start; prints the phone URL (for hooks)")
+  .action(() => cmdEnsure(loadSettings(), CLI_PATH));
+
+program
   .command("stop")
   .description("stop the web terminal (tmux sessions keep running)")
   .action(() => cmdStop(loadSettings()));
@@ -110,4 +117,10 @@ program
   .command("__proxy", { hidden: true })
   .action(() => cmdProxy(loadSettings()));
 
-program.parseAsync(process.argv);
+// `spremote claude [args…]` forwards everything after "claude" verbatim, so
+// it's handled before commander gets a chance to parse claude's own flags.
+if (process.argv[2] === "claude") {
+  cmdClaude(loadSettings(), CLI_PATH, process.argv.slice(3));
+} else {
+  program.parseAsync(process.argv);
+}

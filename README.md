@@ -55,12 +55,65 @@ On the same Wi-Fi and don't want a public URL? `spremote up --lan` serves at
 | `spremote status` | Show what's running, windows, and the phone URL |
 | `spremote attach` | **In your terminal:** attach to the shared session |
 | `spremote new [dir] [name]` | Open a new Claude Code window in `dir` |
+| `spremote claude [args…]` | Run Claude Code **here**, inside the shared session (see below) |
+| `spremote ensure` | Quiet, idempotent `start`; prints only the phone URL — for hooks |
 | `spremote doctor` | Check dependencies and settings |
 | `spremote kill` | Stop everything and kill the tmux server |
 
 Inside the session, normal tmux keys work: `Ctrl-b c` (new window),
 `Ctrl-b n/p` (switch), `Ctrl-b " / %` (split). Mouse/touch is on, so the phone
 can tap windows/panes and scroll.
+
+## Every Claude session in the tunnel, automatically
+
+Only what runs *inside* the shared tmux session is visible on the phone. Two
+pieces make that the default, with one tunnel shared by every session:
+
+**1. `spremote claude` + a shell wrapper.** `spremote claude [args…]` makes
+sure everything is running, opens a window in the current directory running
+`claude` with your args, and attaches your terminal to *that* window. Each
+terminal gets its own grouped tmux session (own current window, cleaned up
+when the terminal detaches), so several terminals and the phone can each look
+at a different window. Route the plain `claude` command through it in
+`~/.zshrc`:
+
+```zsh
+claude() {
+  if [[ -n "$TMUX" || -n "$SPR_NO_TMUX" ]] || ! command -v spremote >/dev/null 2>&1; then
+    command claude "$@"        # already in tmux, opted out, or spremote missing
+  else
+    spremote claude "$@"
+  fi
+}
+```
+
+`SPR_NO_TMUX=1 claude` runs it outside tmux when you want your terminal's
+native features (e.g. Warp blocks) instead.
+
+**2. A Claude Code `SessionStart` hook.** Sessions started some other way
+(an IDE, `spremote attach` + `claude`) still get the tunnel: `spremote ensure`
+is idempotent and fast when things are already up (~70 ms), and its one-line
+output (URL + login) lands in the session context. In
+`~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [{
+      "matcher": "startup|resume|clear",
+      "hooks": [{
+        "type": "command",
+        "command": "SPR=\"$(command -v spremote 2>/dev/null || echo \"$HOME/Library/pnpm/spremote\")\"; [ -x \"$SPR\" ] && \"$SPR\" ensure || true",
+        "timeout": 30
+      }]
+    }]
+  }
+}
+```
+
+The tmux server is started with Claude's `CLAUDE*` environment variables
+scrubbed, so a server brought up by the hook doesn't leak them into the
+Claude sessions that later run in its windows.
 
 ## Options
 

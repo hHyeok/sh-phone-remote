@@ -1,4 +1,5 @@
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
+import { accessSync, constants } from "node:fs";
 
 const cache = new Map<string, string | null>();
 
@@ -59,4 +60,48 @@ export function bashCapture(script: string): CaptureResult {
     out: (r.stdout || "").trim(),
     err: (r.stderr || "").trim(),
   };
+}
+
+/**
+ * Current env minus Claude Code's session markers, for long-lived daemons
+ * (the tmux server) that must not pass them on to new Claude sessions.
+ */
+export function cleanEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (k.startsWith("CLAUDE") || k === "AI_AGENT") continue;
+    env[k] = v;
+  }
+  return env;
+}
+
+/**
+ * Absolute path to the real `claude` binary. Deliberately avoids shell
+ * functions/aliases (the zsh wrapper that routes `claude` through spremote).
+ */
+export function findClaude(): string | null {
+  const home = process.env.HOME || "";
+  const candidates = [
+    `${home}/.local/bin/claude`,
+    `${home}/.claude/local/claude`,
+    "/opt/homebrew/bin/claude",
+    "/usr/local/bin/claude",
+  ];
+  const fromPath = spawnSync("/bin/sh", ["-c", "command -v claude 2>/dev/null"], {
+    encoding: "utf8",
+    env: process.env,
+  });
+  const p = (fromPath.stdout || "").trim().split("\n")[0];
+  if (p) candidates.unshift(p);
+  const viaLogin = which("claude");
+  if (viaLogin) candidates.push(viaLogin);
+  for (const c of candidates) {
+    try {
+      accessSync(c, constants.X_OK);
+      return c;
+    } catch {
+      /* next */
+    }
+  }
+  return null;
 }
